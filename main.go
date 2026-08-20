@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -48,6 +49,7 @@ type request struct {
 	method  string
 	path    string
 	headers map[string]string
+	body    []byte
 }
 
 func parseRequest(reader *bufio.Reader) (request, error) {
@@ -97,6 +99,25 @@ func response(conn net.Conn, req request, directory string) {
 	switch {
 	case req.path == "/":
 		conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+
+	case strings.HasPrefix(req.path, "/file/"):
+		filename := strings.TrimPrefix(req.path, "/files/")
+
+		fullPath := filepath.Join(directory, filename)
+
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+		}
+
+		headerBlock := fmt.Sprintf(
+			"HTTP/1.1 202 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %d\r\n\r\n",
+			len(data),
+		)
+
+		conn.Write([]byte(headerBlock))
+		conn.Write(data)
+
 	default:
 		conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
 	}
